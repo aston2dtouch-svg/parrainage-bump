@@ -133,9 +133,19 @@ async def sp_bump_annonce(page, slug, image_kw):
 async def op_login(page):
     log.info("[1parrainage] Connexion...")
     await page.goto(f"{OP_BASE}/login", wait_until="networkidle")
+    await page.wait_for_timeout(1000)
 
-    for sel in ['input[name="email"]', 'input[name="_username"]',
-                'input[name="username"]', 'input[type="email"]']:
+    # Déjà connecté ?
+    try:
+        if await page.locator("text=Se déconnecter").is_visible(timeout=2000):
+            log.info("[1parrainage] Déjà connecté ✓")
+            return True
+    except Exception:
+        pass
+
+    # Email — placeholder "EMAIL"
+    for sel in ['input[placeholder="EMAIL"]', 'input[placeholder="Email"]',
+                'input[type="email"]', 'input[name="email"]', 'input[name="username"]']:
         try:
             el = page.locator(sel).first
             if await el.is_visible(timeout=2000):
@@ -144,24 +154,46 @@ async def op_login(page):
         except Exception:
             continue
 
-    for sel in ['input[name="password"]', 'input[name="_password"]', 'input[type="password"]']:
+    # Mot de passe — placeholder "MOT DE PASSE"
+    for sel in ['input[placeholder="MOT DE PASSE"]', 'input[placeholder="Mot de passe"]',
+                'input[type="password"]', 'input[name="password"]']:
         try:
             el = page.locator(sel).first
             if await el.is_visible(timeout=2000):
                 await el.fill(PASSWORD)
-                await el.press("Enter")
+                break
+        except Exception:
+            continue
+
+    # Bouton "Je me connecte"
+    for sel in ["button:has-text('Je me connecte')", "button[type='submit']",
+                "input[type='submit']"]:
+        try:
+            el = page.locator(sel).first
+            if await el.is_visible(timeout=2000):
+                await el.click()
                 break
         except Exception:
             continue
 
     await page.wait_for_load_state("networkidle")
-    await page.wait_for_timeout(1500)
+    await page.wait_for_timeout(2000)
 
-    if "login" in page.url:
-        log.error("[1parrainage] Connexion échouée.")
-        return False
-    log.info("[1parrainage] Connecté ✓")
-    return True
+    # Vérification : "Se déconnecter" visible = connecté
+    try:
+        if await page.locator("text=Se déconnecter").is_visible(timeout=3000):
+            log.info("[1parrainage] Connecté ✓")
+            return True
+    except Exception:
+        pass
+
+    if "/login" not in page.url:
+        log.info(f"[1parrainage] Connecté ✓ ({page.url})")
+        return True
+
+    log.error("[1parrainage] Connexion échouée.")
+    return False
+
 
 
 async def op_bump_annonce(page, slug, image_kw):
